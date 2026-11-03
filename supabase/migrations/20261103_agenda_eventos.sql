@@ -1,0 +1,14 @@
+-- Agenda do Lead+ (03/11/2026) — JÁ APLICADO no banco egkrdbesdznadwixdkjn
+-- (migrations leadplus_agenda_eventos_push e leadplus_agenda_reivindicar_avisos).
+-- Guardado aqui como registro; não rodar de novo.
+--
+-- eventos           agenda pessoal; RLS criado_por = auth.uid()
+-- push_inscricoes   uma linha por navegador/aparelho com avisos ligados
+-- push_config       par VAPID gerado pela Edge Function; sem política = só service role
+-- push_chave_publica()        devolve só a chave pública (authenticated)
+-- eventos_reivindicar_avisos() UPDATE ... RETURNING: marca e devolve os vencidos (service_role)
+-- trigger eventos_rearmar     remarcar horário ou lembrete zera avisado_em
+--
+-- Cron (pg_cron, job 'leadplus-eventos-avisar', '* * * * *'):
+--   net.http_post para /functions/v1/eventos-avisar com a chave anon.
+--   A chave anon é pública por desenho; a função só avisa o que já venceu.
