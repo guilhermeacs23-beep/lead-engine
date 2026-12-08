@@ -20,7 +20,7 @@
     "react": "^18",
     "react-dom": "^18",
     "tailwind-merge": "^2.3.0",
-    "valora-nucleo": "github:guilhermeacs23-beep/valora-nucleo#f4b163dc96e3089e0090cb7c62a8f8c14d150985",
+    "valora-nucleo": "github:guilhermeacs23-beep/valora-nucleo#7eef45d6b5a2d8378778bbe2460153c472bbd4be",
     "zustand": "^4.5.2"
   },
   "devDependencies": {
