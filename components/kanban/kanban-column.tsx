@@ -111,7 +111,7 @@ export function KanbanColumn({
       </div>
 
       {/* ── 3. Botão + DENTRO da coluna, abaixo do pill ── */}
-      <div style={{ padding: '4px 10px 6px' }}>
+      {onAddLead && <div style={{ padding: '4px 10px 6px' }}>
         <button
           onClick={() => onAddLead?.(id)}
           style={{
@@ -129,7 +129,7 @@ export function KanbanColumn({
           <Plus size={13} strokeWidth={2.5} />
           {index === 0 ? 'Lead rápido' : ''}
         </button>
-      </div>
+      </div>}
 
       {/* ── Área de cards ── */}
       <div

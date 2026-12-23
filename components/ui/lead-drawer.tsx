@@ -7,6 +7,8 @@ import {
   fetchPipelineHistory, updateLeadResponsavel,
   type Activity, type PipelineHistory,
 } from '@/lib/supabase'
+import { ETAPAS_PRECATORIO, ehPrecatorio, moverEtapaPrecatorio } from '@/lib/precatorios'
+import { PainelPrecatorio } from '@/components/precatorios/painel-precatorio'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import {
   X, Phone, Mail, Globe, MapPin, Linkedin,
@@ -28,11 +30,13 @@ type PipelineStatus = typeof STATUS_STEPS[number]
 const STATUS_LABELS: Record<string, string> = {
   novo: 'Novo', contactado: 'Contactado', proposta: 'Proposta',
   negociando: 'Negociando', fechado: 'Fechado', perdido: 'Perdido',
+  ...Object.fromEntries(ETAPAS_PRECATORIO.map(e => [e.id, e.curto])),
 }
 
 const STATUS_COLORS: Record<string, string> = {
   novo: '#818cf8', contactado: '#60a5fa', proposta: '#fbbf24',
   negociando: '#f472b6', fechado: '#34d399', perdido: '#ef4444',
+  ...Object.fromEntries(ETAPAS_PRECATORIO.map(e => [e.id, e.color])),
 }
 
 const ACTIVITY_ICONS: Record<string, React.ReactNode> = {
@@ -105,6 +109,7 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
 
   // Stage move
   const [movingTo,        setMovingTo]        = useState<string | null>(null)
+  const [erroEtapa,       setErroEtapa]       = useState<string | null>(null)
 
   // Expand contact
   const [expandContact,   setExpandContact]   = useState(false)
@@ -150,6 +155,7 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
   useEffect(() => {
     if (!lead) return
     setNoteInput('')
+    setErroEtapa(null)
     setActivities([])
     setNewActText('')
     setResponsavelId(lead.responsavel_id ?? '')
@@ -172,13 +178,18 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
   const score   = getScoreColor(lead.score_ia)
   const source  = SOURCE_LABELS[lead.fonte]
   const segment = SEGMENT_LABELS[lead.segmento]
-  const stepIdx = STATUS_STEPS.indexOf(lead.status as PipelineStatus)
+  const precatorio = ehPrecatorio(lead)
+  const etapas: string[] = precatorio ? ETAPAS_PRECATORIO.slice(0, 7).map(e => e.id) : [...STATUS_STEPS]
+  const stepIdx = etapas.indexOf(lead.status)
   const isAdmin = currentUser?.cargo === 'administrador' || currentUser?.cargo === 'owner' || currentUser?.cargo === 'Administrador'
 
-  async function handleMoveStage(status: PipelineStatus) {
+  async function handleMoveStage(status: string) {
     if (status === lead.status || movingTo) return
     setMovingTo(status)
-    const ok = await updateLeadStatus(lead.id, status, lead.status)
+    setErroEtapa(null)
+    const erro = precatorio ? await moverEtapaPrecatorio(lead.id, status, lead.status) : null
+    const ok = precatorio ? !erro : await updateLeadStatus(lead.id, status, lead.status)
+    if (erro) setErroEtapa(erro)
     if (ok) {
       onStageChange?.(lead.id, status)
       const uid = currentUser?.id
@@ -254,7 +265,7 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
             </div>
             <div>
               <h2 className="text-sm font-semibold" style={{ color: '#111827' }}>{lead.empresa}</h2>
-              <p className="mt-0.5 text-xs" style={{ color: '#6b7280' }}>{segment} · {lead.cidade}, {lead.estado}</p>
+              <p className="mt-0.5 text-xs" style={{ color: '#6b7280' }}>{precatorio ? `Precatório${lead.estado ? ` · ${lead.estado}` : ''}` : `${segment} · ${lead.cidade}, ${lead.estado}`}</p>
             </div>
           </div>
           <button onClick={onClose}
@@ -290,16 +301,16 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
           <div className="flex items-center gap-2 rounded-xl px-3 py-2 flex-1"
             style={{ background: score.bg, border: `1px solid ${score.color}40` }}>
             <TrendingUp size={14} strokeWidth={1.5} style={{ color: score.color }} />
-            <span className="text-xs" style={{ color: '#6b7280' }}>Score IA</span>
+            <span className="text-xs" style={{ color: '#6b7280' }}>{precatorio ? 'Liquidez' : 'Score IA'}</span>
             <span className="ml-auto text-lg font-semibold" style={{ color: score.color }}>{lead.score_ia}</span>
           </div>
           {lead.valor_estimado && (
             <div className="flex items-center gap-2 rounded-xl px-3 py-2 flex-1"
               style={{ background: '#f9fafb', border: '1px solid #e5e7eb' }}>
               <Star size={14} strokeWidth={1.5} className="text-amber-400" />
-              <span className="text-xs" style={{ color: '#6b7280' }}>Potencial</span>
+              <span className="text-xs" style={{ color: '#6b7280' }}>{precatorio ? 'Crédito' : 'Potencial'}</span>
               <span className="ml-auto text-sm font-semibold" style={{ color: '#111827' }}>
-                {formatCurrencyShort(lead.valor_estimado)}/mês
+                {formatCurrencyShort(lead.valor_estimado)}{precatorio ? '' : '/mês'}
               </span>
             </div>
           )}
@@ -309,7 +320,7 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
         <div className="px-5 py-4" style={{ borderBottom: '1px solid #f3f4f6' }}>
           <p className="mb-3 text-[10px] font-medium uppercase tracking-wider" style={{ color: '#9ca3af' }}>Mover para etapa</p>
           <div className="flex items-stretch gap-1">
-            {STATUS_STEPS.map((s, i) => {
+            {etapas.map((s, i) => {
               const isActive  = i <= stepIdx
               const isCurrent = s === lead.status
               const isLoading = movingTo === s
@@ -329,6 +340,8 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
               )
             })}
           </div>
+          {erroEtapa && <p role="alert" className="mt-3 rounded-lg px-3 py-2 text-xs font-medium" style={{ background: '#fef2f2', color: '#b91c1c' }}>Não avançou: {erroEtapa}</p>}
+          {(lead.status as string) === 'descartado' && <p className="mt-2 text-center text-xs" style={{ color: '#b91c1c' }}>Operação descartada</p>}
           {lead.status === 'perdido' && (
             <p className="mt-2 text-center text-[10px]" style={{ color: '#f87171' }}>Lead marcado como perdido</p>
           )}
@@ -337,8 +350,10 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
         {/* Scrollable content */}
         <div className="flex-1 overflow-y-auto">
 
+          {precatorio && <PainelPrecatorio leadId={lead.id} />}
+
           {/* Contato */}
-          <Section title="Contato">
+          {!precatorio && <Section title="Contato">
             <InfoRow icon={<Building2 size={13} strokeWidth={1.5} />} label="Responsável">
               <span style={{ color: '#374151' }}>{lead.contato_nome}</span>
               {lead.contato_cargo && <span className="ml-1.5" style={{ color: '#9ca3af' }}>· {lead.contato_cargo}</span>}
@@ -408,7 +423,7 @@ export function LeadDrawer({ lead, onClose, onStageChange }: LeadDrawerProps) {
                 <p className="text-[10px] mt-1" style={{ color: '#d1d5db' }}>Dados complementares via SSW disponíveis em breve.</p>
               </div>
             )}
-          </Section>
+          </Section>}
 
           {/* Notas internas — timestamped */}
           <Section title="Notas internas">

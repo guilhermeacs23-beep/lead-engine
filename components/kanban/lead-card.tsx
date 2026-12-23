@@ -2,6 +2,7 @@
 import { Lead } from '@/types'
 import { formatCurrencyShort, getScoreColor } from '@/lib/utils'
 import { SOURCE_LABELS, SEGMENT_LABELS } from '@/lib/mock-data'
+import { ehPrecatorio } from '@/lib/precatorios'
 import { Phone, Mail, MessageSquare, Plus } from 'lucide-react'
 
 interface LeadCardProps {
@@ -82,7 +83,7 @@ export function LeadCard({ lead, onClick, color = '#818cf8' }: LeadCardProps) {
         {/* Valor */}
         {lead.valor_estimado && (
           <p style={{ fontSize: 12, fontWeight: 600, color: valueColor, marginBottom: 7 }}>
-            {formatCurrencyShort(lead.valor_estimado)}/mês
+            {formatCurrencyShort(lead.valor_estimado)}{ehPrecatorio(lead) ? '' : '/mês'}
           </p>
         )}
 

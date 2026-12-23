@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, Users, Kanban, BarChart2,
   Map, Navigation, Settings, Zap, ChevronRight, LogOut, CalendarDays, X,
-  Rss, CheckSquare, UsersRound, FolderOpen, ChevronDown, RefreshCw,
+  Rss, CheckSquare, UsersRound, FolderOpen, ChevronDown, RefreshCw, Landmark,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useState, useEffect } from 'react'
@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { href: '/leads',      icon: Users,           label: 'Leads'        },
   { href: '/recap',      icon: RefreshCw,       label: 'Recap Clientes' },
   { href: '/pipeline',   icon: Kanban,          label: 'Pipeline'     },
+  { href: '/precatorios', icon: Landmark,       label: 'Precatórios'  },
   { href: '/mapa',       icon: Map,             label: 'Mapa'         },
   { href: '/campo',      icon: Navigation,      label: 'App de Campo' },
   { href: '/calendario', icon: CalendarDays,    label: 'Calendário'   },

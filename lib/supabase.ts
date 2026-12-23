@@ -7,6 +7,9 @@ export const supabase = createBrowserClient(supabaseUrl, supabaseAnon)
 
 export const TENANT_ID = '00000000-0000-0000-0000-000000000001'
 
+// Precatórios têm funil próprio: ficam fora da guia Leads e dos números do comercial.
+const SEM_PRECATORIO = 'segmento.is.null,segmento.neq.precatorio'
+
 // ── Leads ────────────────────────────────────────────────────
 
 export async function fetchLeads(filters?: {
@@ -19,6 +22,7 @@ export async function fetchLeads(filters?: {
     .from('leads')
     .select('*')
     .eq('tenant_id', TENANT_ID)
+    .or(SEM_PRECATORIO)
     .order('score_ia', { ascending: false })
 
   if (filters?.segmento)                           q = q.eq('segmento', filters.segmento)
@@ -76,6 +80,7 @@ export async function fetchDashboardMetrics() {
     .from('leads')
     .select('status, valor_estimado, score_ia, created_at, fonte')
     .eq('tenant_id', TENANT_ID)
+    .or(SEM_PRECATORIO)
 
   if (error || !data) return null
 
@@ -115,6 +120,7 @@ export async function fetchFunnelData() {
     .from('leads')
     .select('status, valor_estimado')
     .eq('tenant_id', TENANT_ID)
+    .or(SEM_PRECATORIO)
 
   if (error || !data) return []
 

@@ -6,6 +6,7 @@ import { fetchLeadsByStatus, updateLeadStatus } from '@/lib/supabase'
 import { useUIStore, GRADIENT_PRESETS } from '@/store/ui-store'
 import { formatCurrencyShort, getScoreColor } from '@/lib/utils'
 import { SOURCE_LABELS, SEGMENT_LABELS } from '@/lib/mock-data'
+import { ETAPAS_PRECATORIO, ehPrecatorio, moverEtapaPrecatorio, souMembro } from '@/lib/precatorios'
 import { LeadDrawer } from '@/components/ui/lead-drawer'
 import {
   Kanban, List, Calendar, Filter, Sparkles,
@@ -24,11 +25,13 @@ const VIEW_TABS = [
 const STATUS_LABELS: Record<string, string> = {
   novo: 'Novo Lead', contactado: 'Contactado', proposta: 'Proposta',
   negociando: 'Negociando', fechado: 'Fechado', perdido: 'Perdido',
+  ...Object.fromEntries(ETAPAS_PRECATORIO.map(e => [e.id, e.title])),
 }
 
 const STATUS_COLORS: Record<string, string> = {
   novo: '#818cf8', contactado: '#60a5fa', proposta: '#fbbf24',
   negociando: '#f472b6', fechado: '#34d399', perdido: '#ef4444',
+  ...Object.fromEntries(ETAPAS_PRECATORIO.map(e => [e.id, e.color])),
 }
 
 type SortKey = 'empresa' | 'status' | 'valor_estimado' | 'score_ia' | 'segmento'
@@ -42,7 +45,12 @@ interface HoverCard {
 }
 
 export function KanbanBoard() {
-  const [leads,        setLeads]        = useState<Lead[]>([])
+  const [todos,        setLeads]        = useState<Lead[]>([])
+  const [funil,        setFunil]        = useState<'comercial' | 'precatorios'>('comercial')
+  const [membro,       setMembro]       = useState(false)
+  const [aviso,        setAviso]        = useState<string | null>(null)
+  const [descartar,    setDescartar]    = useState<string | null>(null)
+  const [motivo,       setMotivo]       = useState('')
   const [view,         setView]         = useState('kanban')
   const [loading,      setLoading]      = useState(true)
   const [sortKey,      setSortKey]      = useState<SortKey>('score_ia')
@@ -51,7 +59,10 @@ export function KanbanBoard() {
   const [hoverCard,    setHoverCard]    = useState<HoverCard | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const { columns, addColumn, removeColumn, renameColumn, changeColumnColor } = useUIStore()
+  const { columns: colunasComerciais, addColumn, removeColumn, renameColumn, changeColumnColor } = useUIStore()
+  const precatorios = funil === 'precatorios'
+  const columns = precatorios ? ETAPAS_PRECATORIO : colunasComerciais
+  const leads = todos.filter(l => ehPrecatorio(l) === precatorios)
   const [adding,   setAdding]   = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newColor, setNewColor] = useState(GRADIENT_PRESETS[0])
@@ -114,11 +125,29 @@ export function KanbanBoard() {
 
   useEffect(() => { load() }, [load])
 
+  useEffect(() => {
+    souMembro().then(ok => {
+      setMembro(ok)
+      if (ok && new URLSearchParams(window.location.search).get('funil') === 'precatorios') setFunil('precatorios')
+    })
+  }, [])
+
+  async function moverPrecatorio(leadId: string, novo: string, motivoDescarte?: string) {
+    const atual = todos.find(l => l.id === leadId)?.status
+    if (!atual || atual === novo) return
+    if (novo === 'descartado' && !motivoDescarte) { setMotivo(''); setDescartar(leadId); return }
+    setAviso(null)
+    const erro = await moverEtapaPrecatorio(leadId, novo, atual, motivoDescarte)
+    if (erro) { setAviso(erro); return }
+    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, status: novo as any } : l))
+  }
+
   function getLeadsByStatus(status: string) {
     return leads.filter((l) => l.status === status)
   }
 
   async function handleMoveCard(leadId: string, newStatus: string) {
+    if (precatorios) return moverPrecatorio(leadId, newStatus)
     const oldStatus = leads.find(l => l.id === leadId)?.status
     setLeads(prev => prev.map(l => l.id === leadId ? { ...l, status: newStatus as any, etapa_em: new Date().toISOString() } : l))
     await updateLeadStatus(leadId, newStatus, oldStatus)
@@ -256,7 +285,7 @@ export function KanbanBoard() {
       {/* LeadDrawer */}
       <LeadDrawer
         lead={selectedLead}
-        onClose={() => setSelectedLead(null)}
+        onClose={() => { setSelectedLead(null); if (precatorios) load() }}
         onStageChange={handleDrawerStageChange}
       />
 
@@ -303,7 +332,7 @@ export function KanbanBoard() {
                     style={{ background: 'rgba(255,255,255,0.06)' }}>
                     <p className="text-[10px] text-white/40">Potencial</p>
                     <p className="text-[13px] font-bold text-white">
-                      {formatCurrencyShort((hoverCard.lead as any).valor_estimado)}/mês
+                      {formatCurrencyShort((hoverCard.lead as any).valor_estimado)}{precatorios ? '' : '/mês'}
                     </p>
                   </div>
                 )}
@@ -386,6 +415,16 @@ export function KanbanBoard() {
             {label}
           </button>
         ))}
+        {membro && (
+          <div className="ml-3 flex rounded-lg p-0.5" role="group" aria-label="Funil" style={{ background: 'rgba(255,255,255,0.08)' }}>
+            {([['comercial', 'Comercial'], ['precatorios', 'Precatórios']] as const).map(([id, rotulo]) => (
+              <button key={id} aria-pressed={funil === id} onClick={() => { setFunil(id); setAviso(null); setSelectedLead(null) }}
+                className={`rounded-md px-3 py-1 text-xs font-medium ${funil === id ? 'bg-indigo-500 text-white' : 'text-white/75 hover:text-white'}`}>
+                {rotulo}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="ml-auto flex items-center gap-2">
           {loading && (
             <span className="flex items-center gap-1.5 text-xs text-white/40">
@@ -406,6 +445,22 @@ export function KanbanBoard() {
           </button>
         </div>
       </div>
+
+      {aviso && (
+        <div role="alert" className="mx-4 mt-3 flex items-center gap-3 rounded-lg bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">
+          <span className="flex-1">Não avançou: {aviso}</span>
+          <button aria-label="Fechar aviso" onClick={() => setAviso(null)}><X size={14} /></button>
+        </div>
+      )}
+      {descartar && (
+        <form className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-white px-4 py-3"
+          onSubmit={e => { e.preventDefault(); if (motivo.trim()) { moverPrecatorio(descartar, 'descartado', motivo.trim()); setDescartar(null) } }}>
+          <label htmlFor="motivo-descarte" className="text-sm font-medium text-gray-800">Motivo do descarte</label>
+          <input id="motivo-descarte" autoFocus value={motivo} onChange={e => setMotivo(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900" />
+          <button type="submit" disabled={!motivo.trim()} className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">Descartar</button>
+          <button type="button" onClick={() => setDescartar(null)} className="px-2 py-2 text-sm text-gray-600">Cancelar</button>
+        </form>
+      )}
 
       {/* Loading */}
       {loading && leads.length === 0 ? (
@@ -430,7 +485,7 @@ export function KanbanBoard() {
                 onRename={renameColumn}
                 onColorChange={changeColumnColor}
                 onLeadClick={(lead) => setSelectedLead(lead)}
-                onAddLead={(status) => openNovaModal(status)}
+                onAddLead={precatorios ? undefined : (status) => openNovaModal(status)}
               />
               {/* Separador pontilhado entre colunas (estilo Bitrix) */}
               {idx < columns.length - 1 && (
@@ -438,7 +493,7 @@ export function KanbanBoard() {
               )}
             </div>
           ))}
-          {!adding ? (
+          {precatorios ? null : !adding ? (
             <button
               onClick={() => setAdding(true)}
               className="flex flex-shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm transition-all"
@@ -547,7 +602,7 @@ export function KanbanBoard() {
 
                   {/* Valor */}
                   <span className="font-bold text-white">
-                    {(lead as any).valor_estimado ? `${formatCurrencyShort((lead as any).valor_estimado)}/mês` : '—'}
+                    {(lead as any).valor_estimado ? `${formatCurrencyShort((lead as any).valor_estimado)}${precatorios ? '' : '/mês'}` : '—'}
                   </span>
 
                   {/* Score */}
@@ -581,7 +636,7 @@ export function KanbanBoard() {
           <div className="mt-3 flex items-center justify-between px-1">
             <span className="text-[13px] text-white/60">{sortedLeads.length} leads no pipeline</span>
             <span className="text-[13px] font-semibold text-white">
-              Total: {formatCurrencyShort(sortedLeads.reduce((s, l) => s + ((l as any).valor_estimado ?? 0), 0))}/mês
+              Total: {formatCurrencyShort(sortedLeads.reduce((s, l) => s + ((l as any).valor_estimado ?? 0), 0))}{precatorios ? '' : '/mês'}
             </span>
           </div>
         </div>
