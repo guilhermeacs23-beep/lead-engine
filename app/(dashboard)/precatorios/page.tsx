@@ -60,7 +60,7 @@ export default function PrecatoriosPage() {
         <div className="flex min-w-0 flex-col">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-xl font-semibold text-gray-900">Precatórios milionários</h1>
+              <h1 className="text-xl font-semibold text-gray-900">Precatórios por UF</h1>
               <p className="mt-1 text-sm text-gray-600">{uf ? NOMES_ESTADOS[uf] ?? uf : 'Todos os estados. Clique no mapa para filtrar.'}</p>
             </div>
             <div className="flex gap-2">
